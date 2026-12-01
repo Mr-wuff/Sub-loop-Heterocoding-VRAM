@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/prepare-r81-evidence-draft.yml'
+      - 'artifacts/research_updates/R81B_GPU_QUALIFICATION.md'
+      - 'artifacts/research_updates/R81B_smoke_metrics.csv'
 
 permissions:
   contents: write
@@ -16,21 +18,20 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Create evidence-only draft (never publish automatically)
+      - name: Update evidence-only draft (never publish automatically)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           TAG=r81-research-evidence
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release or draft already exists; no changes made."
-            exit 0
+            if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" != "true" ]; then
+              echo "Refusing to edit a published release."
+              exit 1
+            fi
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "SHV R81B research evidence (T4 wheel smoke PASS; license pending)" --notes-file docs/R81B_GPU_QUALIFICATION.md
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber artifacts/research_updates/R81B_GPU_QUALIFICATION.md artifacts/research_updates/R81B_smoke_metrics.csv
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "SHV R81B research evidence (T4 wheel smoke PASS; license pending)" --draft --prerelease --notes-file docs/R81B_GPU_QUALIFICATION.md artifacts/research_updates/R81_RESEARCH_STATUS.md artifacts/research_updates/R79_repeated_metrics.csv artifacts/research_updates/R81B_GPU_QUALIFICATION.md artifacts/research_updates/R81B_smoke_metrics.csv
           fi
-          gh release create "$TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "SHV R81 research evidence (draft; runtime qualification pending)" \
-            --draft --prerelease \
-            --notes-file docs/R81_RESEARCH_STATUS.md \
-            artifacts/research_updates/R81_RESEARCH_STATUS.md \
-            artifacts/research_updates/R79_repeated_metrics.csv
+          test "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true

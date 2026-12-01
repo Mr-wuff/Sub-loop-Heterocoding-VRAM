@@ -37,6 +37,8 @@ jobs:
           files = [
               "R81_RESEARCH_STATUS.md",
               "R79_repeated_metrics.csv",
+              "R81B_GPU_QUALIFICATION.md",
+              "R81B_smoke_metrics.csv",
           ]
           from huggingface_hub import CommitOperationAdd
           result = api.create_commit(
@@ -48,7 +50,7 @@ jobs:
                       path_or_fileobj=str(Path("artifacts/research_updates") / name),
                   ) for name in files
               ],
-              commit_message="data: update R79 benchmark and R81 package qualification status",
+              commit_message="data: record R81B installed wheel GPU smoke pass",
           )
           print(result.commit_url)
           PY

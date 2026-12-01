@@ -1,0 +1,54 @@
+name: Sync current SHV research evidence
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'artifacts/research_updates/**'
+      - '.github/workflows/sync-current-research.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install HF client
+        run: python -m pip install "huggingface_hub>=0.26,<2"
+      - name: Upload curated research records only
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import HfApi
+          token = os.environ.get("HF_TOKEN")
+          if not token:
+              raise SystemExit("Missing repository secret HF_TOKEN with dataset write access")
+          api = HfApi(token=token)
+          files = [
+              "R81_RESEARCH_STATUS.md",
+              "R79_repeated_metrics.csv",
+          ]
+          from huggingface_hub import CommitOperationAdd
+          result = api.create_commit(
+              repo_id="wuff-mann/Sub-loop-Heterocoding-VRAM",
+              repo_type="dataset",
+              operations=[
+                  CommitOperationAdd(
+                      path_in_repo="research_updates/" + name,
+                      path_or_fileobj=str(Path("artifacts/research_updates") / name),
+                  ) for name in files
+              ],
+              commit_message="data: update R79 benchmark and R81 package qualification status",
+          )
+          print(result.commit_url)
+          PY

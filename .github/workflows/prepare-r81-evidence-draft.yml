@@ -1,0 +1,36 @@
+name: Prepare R81 research evidence release draft
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/prepare-r81-evidence-draft.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create evidence-only draft (never publish automatically)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          TAG=r81-research-evidence
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release or draft already exists; no changes made."
+            exit 0
+          fi
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "SHV R81 research evidence (draft; runtime qualification pending)" \
+            --draft --prerelease \
+            --notes-file docs/R81_RESEARCH_STATUS.md \
+            artifacts/research_updates/R81_RESEARCH_STATUS.md \
+            artifacts/research_updates/R79_repeated_metrics.csv

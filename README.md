@@ -8,6 +8,30 @@ This repository preserves implementations, measurement protocols, and positive *
 
 > **Publication status:** this is a public research-preview repository, **not** a released production runtime. The software license is pending confirmation. All benchmarks are historical, scope-limited measurements; no 2× VRAM multiplier, universal inference support, or training-speed advantage is claimed.
 
+## Current research update — R76–R81 (2026-12-01)
+
+SHV's recent work focuses on **gradient destination reuse**: a tiled output-head VJP accumulates directly into the existing tied-weight gradient buffer across microbatches, rather than materializing another full weight gradient. The transformer backward remains native PyTorch autograd. This research path uses no CPU gradient offload or reduced precision.
+
+**Historical R79 benchmark (Tesla T4, FP32 GPT-2 Small, WikiText-2, effective batch 32, sequence 512, AdamW8bit, SDPA, fused GELU, non-reentrant checkpointing):** two reversed execution blocks, 16 optimizer updates per worker.
+
+| Mode | Peak allocated/active (MiB) | Peak reserved (MiB) | Median step (ms), block 1 / 2 |
+|---|---:|---:|---:|
+| TILED Micro8 A | 1847.59 | 2060 | 5533.81 / 5516.21 |
+| SPLIT_RETURN Micro8 | 1762.67 | 1864 | 5020.66 / 4977.93 |
+| SHV DIRECT_SINK Micro8 | 1640.78 | 1762 | 4984.40 / 4983.15 |
+| TILED Micro4 | 1753.80 | 1866 | 5472.69 / 5480.11 |
+| TILED Micro2 | 1710.84 | 1866 | 5559.95 / 5597.82 |
+
+DIRECT_SINK reduced peak allocated memory by **11.19%** versus TILED Micro8 and **6.92%** versus matched SPLIT_RETURN. The latter isolates destination reuse in this comparison; the overall latency reduction versus TILED also includes graph separation. The 16-step cumulative parameter-update global relative L2 was 0.0553–0.0595%; maximum validation-loss relative difference was approximately 2.76e-8. This is a short-run consistency test, not a convergence claim.
+
+R77: under a 1792 MiB native PyTorch allocator limit applied after initialization, SINK8 completed four updates in each of two trials, while TILED8 and RETURN8 failed with CUDA OOM. Smaller RETURN configurations and TILED1 succeeded. This establishes matched-Micro8 allocator-capacity evidence, not a physical GPU capacity multiplier.
+
+R80B: the Liger 0.8.5 external comparison remained on HOLD under the predeclared gradient-agreement criterion; selected FP64 hidden-gradient reference rows favored Liger over TILED. No formal external performance winner is established.
+
+R81: the private 0.1.0rc1 wheel installed on Tesla T4 and passed CPU self-tests, but its new model-hook guard rejected the model after enabling gradient checkpointing, before the first GPU training step. GPU package qualification is **HOLD**; RTX 5080 qualification is still pending. Historical R76–R79 evidence does not certify this wrapper.
+
+See [R76–R81 research status](docs/R81_RESEARCH_STATUS.md) and [R79 measurements](benchmarks/R79_repeated_metrics.csv). The installable evidence-inspection package below remains separate from the private training-runtime candidate. No final software license or runtime release has been granted.
+
 ## What is the underlying idea?
 
 In standard autograd, a forward operator may keep tensors for its later backward calculation. SHV explores replacing selected saved tensors with a compact state tailored to that operator's **backward consumer**, then reconstructing or recomputing only what the gradient requires.
@@ -139,7 +163,7 @@ See [Reproducing the published measurements](docs/REPRODUCTION.md) for dependenc
 | Universal CUDA/Triton fused training engine | Not available |
 | LLM inference acceleration / 16→32 GB equivalence | Not demonstrated |
 
-**R63** is a planned/live-set diagnostic in the supplied history, not a completed GPU result in this package. The future focus is to identify transient tensors simultaneously live at a backward peak and test whether a new consumer/lifetime policy outperforms public best practices.
+The earlier R63 diagnostic and the subsequent R76–R81 research direction are distinguished above. The immediate priority is qualifying the new training wrapper and completing the release audit; the general lifecycle planner remains future work.
 
 ## Contributing
 

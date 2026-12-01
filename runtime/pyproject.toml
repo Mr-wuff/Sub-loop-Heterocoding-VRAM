@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shv-research-runtime"
+version = "0.1.0rc2"
+description = "Research preview of FP32 GPT-2 gradient destination reuse"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {file = "LICENSE"}
+dependencies = ["torch>=2.10"]
+[project.optional-dependencies]
+gpt2 = ["transformers==5.22.1", "bitsandbytes==0.50.2"]
+[project.scripts]
+shv = "shv.cli:main"
+[tool.setuptools.packages.find]
+include = ["shv*"]

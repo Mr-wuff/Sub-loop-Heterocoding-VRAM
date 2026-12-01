@@ -1,16 +1,14 @@
-name: Sync current SHV research evidence
-
+name: Sync SHV research records and dataset card
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - 'artifacts/research_updates/**'
+      - 'artifacts/HF_DATASET_CARD.md'
       - '.github/workflows/sync-current-research.yml'
-
 permissions:
   contents: read
-
 jobs:
   sync:
     runs-on: ubuntu-latest
@@ -20,37 +18,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install HF client
-        run: python -m pip install "huggingface_hub>=0.26,<2"
-      - name: Upload curated research records only
+      - run: python -m pip install "huggingface_hub>=0.26,<2"
+      - name: Update dataset card and curated research records
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python - <<'PY'
           import os
           from pathlib import Path
-          from huggingface_hub import HfApi
-          token = os.environ.get("HF_TOKEN")
-          if not token:
-              raise SystemExit("Missing repository secret HF_TOKEN with dataset write access")
-          api = HfApi(token=token)
-          files = [
-              "R81_RESEARCH_STATUS.md",
-              "R79_repeated_metrics.csv",
-              "R81B_GPU_QUALIFICATION.md",
-              "R81B_smoke_metrics.csv",
-          ]
-          from huggingface_hub import CommitOperationAdd
-          result = api.create_commit(
-              repo_id="wuff-mann/Sub-loop-Heterocoding-VRAM",
-              repo_type="dataset",
-              operations=[
-                  CommitOperationAdd(
-                      path_in_repo="research_updates/" + name,
-                      path_or_fileobj=str(Path("artifacts/research_updates") / name),
-                  ) for name in files
-              ],
-              commit_message="data: record R81B installed wheel GPU smoke pass",
-          )
+          from huggingface_hub import HfApi, CommitOperationAdd
+          token=os.environ.get("HF_TOKEN")
+          if not token: raise SystemExit("Missing repository secret HF_TOKEN")
+          api=HfApi(token=token)
+          names=["R81_RESEARCH_STATUS.md","R79_repeated_metrics.csv","R81B_GPU_QUALIFICATION.md","R81B_smoke_metrics.csv"]
+          ops=[CommitOperationAdd(path_in_repo="research_updates/"+n,path_or_fileobj=str(Path("artifacts/research_updates")/n)) for n in names]
+          ops.append(CommitOperationAdd(path_in_repo="README.md",path_or_fileobj="artifacts/HF_DATASET_CARD.md"))
+          result=api.create_commit(repo_id="wuff-mann/Sub-loop-Heterocoding-VRAM",repo_type="dataset",operations=ops,commit_message="docs: SHV v0.1.0rc2 reproducibility and dataset card")
           print(result.commit_url)
           PY

@@ -1,0 +1,50 @@
+name: Publish SHV v0.1.0rc2 research preview
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-shv-rc2.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency:
+  group: shv-rc2-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify exact qualified artifacts, materialize source and licensed bundles
+        run: |
+          python scripts/prepare_rc2_release.py
+      - name: Commit extracted runtime source (fast forward only)
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add runtime
+          if ! git diff --cached --quiet; then
+            git commit -m "release: expose exact GPU-qualified rc2 runtime source"
+            git push origin HEAD:main
+          fi
+      - name: Create verified prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          TAG=v0.1.0rc2
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Tag already has release. Refusing to replace existing release assets."
+            exit 1
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "SHV v0.1.0rc2 — Research Preview" --draft --prerelease --notes-file releases/v0.1.0rc2.md release-assets/*
+          python scripts/verify_rc2_release.py
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease,tagName,assets
